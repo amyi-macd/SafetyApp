@@ -54,6 +54,12 @@
         "projectId": "8bb3f3fa-b029-407b-b80e-d2f67c605ca9"
       }
     },
-    "owner": "amy.macd"
+    "owner": "amy.macd",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/8bb3f3fa-b029-407b-b80e-d2f67c605ca9"
+    }
   }
 }
