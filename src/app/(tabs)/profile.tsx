@@ -100,7 +100,7 @@ export default function ProfileScreen() {
           <Text style={styles.label}>Full Name</Text>
           <TextInput
             style={styles.input}
-            placeholder="e.g. Amy Macdonald"
+            placeholder="e.g. Jane Smith"
             placeholderTextColor="#3d3d3d"
             value={name}
             onChangeText={setName}
@@ -110,7 +110,7 @@ export default function ProfileScreen() {
           <Text style={styles.label}>Mobile Number</Text>
           <TextInput
             style={styles.input}
-            placeholder="e.g. 0444 123 456"
+            placeholder="e.g. 0412 345 678"
             placeholderTextColor="#3d3d3d"
             value={phone}
             onChangeText={setPhone}
@@ -138,7 +138,7 @@ export default function ProfileScreen() {
           <Text style={styles.label}>Contact Mobile Number</Text>
           <TextInput
             style={styles.input}
-            placeholder="e.g. 0400 000 000"
+            placeholder="e.g. 0412 345 678"
             placeholderTextColor="#3d3d3d"
             value={emergencyPhone}
             onChangeText={setEmergencyPhone}

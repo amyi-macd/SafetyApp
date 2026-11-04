@@ -61,7 +61,11 @@ export default function SessionScreen() {
           params.address,
           Number(params.durationMinutes) || 30,
         );
-        if (row) await AsyncStorage.setItem(ACTIVE_SESSION_KEY, row.id);
+        if (row) {
+          await AsyncStorage.setItem(ACTIVE_SESSION_KEY, row.id);
+          // Text the agent and their emergency contact that the inspection began.
+          sendInspectionAlert("started", row.id);
+        }
       }
 
       if (!row) {

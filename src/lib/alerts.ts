@@ -1,10 +1,20 @@
 import { ensureSignedIn, supabase } from "./supabase";
 
-export type AlertType = "warning" | "expired";
+export type AlertType = "started" | "warning" | "expired";
+
+function deviceTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Ask the Supabase edge function to send the SMS alerts for a session.
  *
+ * - "started"  -> texts the agent and the emergency contact that the inspection has
+ *                 begun, with the address and how long the timer is set for.
  * - "warning"  -> texts the agent "time is almost up" 5 minutes before the timer ends.
  * - "expired"  -> texts the emergency contact to check on the agent, and texts the
  *                 agent to say their emergency contact has been notified.
@@ -16,7 +26,8 @@ export async function sendInspectionAlert(type: AlertType, sessionId: string) {
   try {
     await ensureSignedIn();
     const { data, error } = await supabase.functions.invoke("send-alert", {
-      body: { type, sessionId },
+      // The phone's time zone lets the server show the finish time in local time.
+      body: { type, sessionId, timeZone: deviceTimeZone() },
     });
 
     if (error) {

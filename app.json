@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "safetyapp",
+    "name": "Inspection Safety",
     "slug": "safetyapp",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -17,7 +17,7 @@
       }
     },
     "infoPlist": {
-      "NSCalendarsUsageDescription": "TWB Safety App needs calendar access to load your scheduled inspections from Inspection Express.",
+      "NSCalendarsUsageDescription": "Inspection Safety needs calendar access to load your scheduled inspections from Inspection Express.",
       "NSAppTransportSecurity": {
         "NSAllowsArbitraryLoads": true
       }
@@ -45,7 +45,7 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Allow TWB Safety App to access your calendar to load scheduled inspections."
+          "calendarPermission": "Allow Inspection Safety to access your calendar to load scheduled inspections."
         }
       ],
       "expo-secure-store"

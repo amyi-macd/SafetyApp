@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { messages, normalizePhone } from '../_shared/messages.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
 const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -9,7 +10,9 @@ const twilioPhoneNumber = Deno.env.get('TWILIO_PHONE_NUMBER')!;
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 // Send SMS via Twilio
-async function sendSMS(to: string, message: string) {
+async function sendSMS(raw: string, message: string) {
+  const to = normalizePhone(raw);
+  if (!to) return false;
   const credentials = btoa(`${twilioAccountSid}:${twilioAuthToken}`);
   
   const response = await fetch(
@@ -119,7 +122,7 @@ Deno.serve(async (req: Request) => {
       if (agent?.phone) {
         await sendSMS(
           agent.phone,
-          `TWB Safety: Time is almost up at ${address}. Are you still safe, or do you need more time? Open the app to add 10 minutes or check out.`
+          messages.warningAgent(address)
         );
       }
 
@@ -145,13 +148,13 @@ Deno.serve(async (req: Request) => {
       if (agent?.emergency_contact_phone) {
         await sendSMS(
           agent.emergency_contact_phone,
-          `TWB Safety: ${agent?.name || 'An agent'} has been at ${address} for ${minutesInside} minutes and their inspection timer has run out. Please check up on them now. If you can't reach them, call 000.`
+          messages.expiredEmergency(agent?.name || 'An agent', address, minutesInside)
         );
       }
       if (agent?.phone) {
         await sendSMS(
           agent.phone,
-          `TWB Safety: Your emergency contact has been contacted because your timer ran out at ${address}. Please respond if you are safe — open the app and tap "I'm safe".`
+          messages.expiredAgent(address)
         );
       }
 
