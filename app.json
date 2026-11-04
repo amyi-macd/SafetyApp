@@ -8,18 +8,9 @@
     "scheme": "safetyapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.amy.macd.safetyapp",
-      "infoPlist": {
-        "NSAppTransportSecurity": {
-          "NSAllowsArbitraryLoads": true
-        }
-      }
-    },
-    "infoPlist": {
-      "NSCalendarsUsageDescription": "Inspection Safety needs calendar access to load your scheduled inspections from Inspection Express.",
-      "NSAppTransportSecurity": {
-        "NSAllowsArbitraryLoads": true
+      "bundleIdentifier": "com.inspectionsafety.app",
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {
@@ -41,14 +32,17 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store",
       [
         "expo-calendar",
         {
           "calendarPermission": "Allow Inspection Safety to access your calendar to load scheduled inspections."
         }
       ],
-      "expo-secure-store"
+      "expo-image",
+      "expo-splash-screen",
+      "expo-web-browser",
+      "expo-font",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,
