@@ -1,5 +1,4 @@
 import { AgentProfile, getProfile, saveProfile } from "@/lib/profile";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -15,7 +14,6 @@ import {
 
 export default function ProfileScreen() {
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [emergencyName, setEmergencyName] = useState("");
   const [emergencyPhone, setEmergencyPhone] = useState("");
@@ -25,8 +23,7 @@ export default function ProfileScreen() {
   // Load existing profile on screen open
   useEffect(() => {
     async function loadProfile() {
-      if (!email) return;
-      const profile = await getProfile(email);
+      const profile = await getProfile();
       if (profile) {
         setName(profile.name || "");
         setPhone(profile.phone || "");
@@ -35,16 +32,12 @@ export default function ProfileScreen() {
       }
     }
     loadProfile();
-  }, [email]);
+  }, []);
 
   const handleSave = async () => {
     // Validate fields
     if (!name.trim()) {
       Alert.alert("Required", "Please enter your name.");
-      return;
-    }
-    if (!email.trim()) {
-      Alert.alert("Required", "Please enter your email.");
       return;
     }
     if (!phone.trim()) {
@@ -67,18 +60,12 @@ export default function ProfileScreen() {
 
     const profile: AgentProfile = {
       name,
-      email,
       phone,
       emergency_contact_name: emergencyName,
       emergency_contact_phone: emergencyPhone,
     };
 
     const saved = await saveProfile(profile);
-
-    if (saved) {
-      await AsyncStorage.setItem("agent_email", email);
-      await AsyncStorage.setItem("agent_name", name);
-    }
 
     setIsSaving(false);
 
@@ -114,28 +101,17 @@ export default function ProfileScreen() {
           <TextInput
             style={styles.input}
             placeholder="e.g. Amy Macdonald"
-            placeholderTextColor="#8E939B"
+            placeholderTextColor="#3d3d3d"
             value={name}
             onChangeText={setName}
             autoCapitalize="words"
-          />
-
-          <Text style={styles.label}>Email Address</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. amy@twbrealty.com.au"
-            placeholderTextColor="#8E939B"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
           />
 
           <Text style={styles.label}>Mobile Number</Text>
           <TextInput
             style={styles.input}
             placeholder="e.g. 0444 123 456"
-            placeholderTextColor="#8E939B"
+            placeholderTextColor="#3d3d3d"
             value={phone}
             onChangeText={setPhone}
             keyboardType="phone-pad"
@@ -153,7 +129,7 @@ export default function ProfileScreen() {
           <TextInput
             style={styles.input}
             placeholder="e.g. Jane Smith"
-            placeholderTextColor="#8E939B"
+            placeholderTextColor="#3d3d3d"
             value={emergencyName}
             onChangeText={setEmergencyName}
             autoCapitalize="words"
@@ -163,7 +139,7 @@ export default function ProfileScreen() {
           <TextInput
             style={styles.input}
             placeholder="e.g. 0400 000 000"
-            placeholderTextColor="#8E939B"
+            placeholderTextColor="#3d3d3d"
             value={emergencyPhone}
             onChangeText={setEmergencyPhone}
             keyboardType="phone-pad"
@@ -212,12 +188,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: "600",
-    color: "#1F2A44",
+    color: "#3d3d3d",
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
-    color: "#8E939B",
+    color: "#3d3d3d",
     lineHeight: 20,
   },
   section: {
@@ -226,60 +202,60 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#F97316",
+    color: "#3d3d3d",
     letterSpacing: 1.5,
     marginBottom: 6,
   },
   sectionSubtitle: {
     fontSize: 13,
-    color: "#8E939B",
+    color: "#3d3d3d",
     marginBottom: 16,
     lineHeight: 18,
   },
   label: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#4A4F57",
+    color: "#3d3d3d",
     marginBottom: 6,
     marginTop: 12,
   },
   input: {
-    backgroundColor: "#F5F7FA",
+    backgroundColor: "#f7f7f7",
     borderRadius: 10,
     padding: 14,
     fontSize: 15,
-    color: "#1F2A44",
+    color: "#3d3d3d",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: "#c5e0f6",
   },
   warningCard: {
-    backgroundColor: "#FFF5F0",
+    backgroundColor: "#c5e0f6",
     borderRadius: 12,
     padding: 16,
     marginBottom: 24,
     borderLeftWidth: 3,
-    borderLeftColor: "#F97316",
+    borderLeftColor: "#2b9efc",
   },
   warningTitle: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#1F2A44",
+    color: "#3d3d3d",
     marginBottom: 6,
   },
   warningText: {
     fontSize: 13,
-    color: "#4A4F57",
+    color: "#3d3d3d",
     lineHeight: 19,
   },
   saveButton: {
-    backgroundColor: "#1F2A44",
+    backgroundColor: "#2b9efc",
     borderRadius: 12,
     padding: 18,
     alignItems: "center",
     marginBottom: 12,
   },
   saveButtonDisabled: {
-    backgroundColor: "#8E939B",
+    backgroundColor: "#2b9efc8f",
   },
   saveButtonText: {
     color: "#FFFFFF",

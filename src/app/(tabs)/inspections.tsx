@@ -1,152 +1,157 @@
-import { supabase } from "@/lib/supabase";
+import {
+  endSession,
+  getActiveSession,
+  SessionRow,
+  sessionEndsAt,
+} from "@/lib/sessions";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 
-type Session = {
-  id: string;
-  address: string;
-  status: string;
-  check_in_time: string;
-  check_out_time: string | null;
-  timer_minutes: number;
-};
-
-function getStatusColour(status: string) {
-  switch (status) {
-    case "completed":
-      return "#34C759";
-    case "active":
-      return "#007AFF";
-    case "warning_1":
-      return "#FF9500";
-    case "warning_2":
-      return "#FF3B30";
-    case "emergency":
-      return "#FF3B30";
-    default:
-      return "#8E939B";
-  }
-}
-
-function getStatusLabel(status: string) {
-  switch (status) {
-    case "completed":
-      return "✓ Completed";
-    case "active":
-      return "● Active";
-    case "warning_1":
-      return "⚠ Warning";
-    case "warning_2":
-      return "⚠ Escalated";
-    case "emergency":
-      return "🚨 Emergency";
-    default:
-      return status;
-  }
-}
-
-function formatDate(dateString: string) {
-  const date = new Date(dateString);
-  return date.toLocaleString("en-AU", {
-    timeZone: "Australia/Melbourne",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: true,
-  });
-}
-
-function getDuration(checkIn: string, checkOut: string | null) {
-  if (!checkOut) return "In progress";
-  const start = new Date(checkIn).getTime();
-  const end = new Date(checkOut).getTime();
-  const minutes = Math.floor((end - start) / 60000);
-  if (minutes < 60) return `${minutes} mins`;
-  const hours = Math.floor(minutes / 60);
-  const remaining = minutes % 60;
-  return `${hours}h ${remaining}m`;
-}
-
-export default function InspectionsScreen() {
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  const loadSessions = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("sessions")
-      .select("*")
-      .order("check_in_time", { ascending: false })
-      .limit(50);
-
-    if (error) {
-      console.error("Error loading sessions:", error);
-    } else {
-      setSessions(data || []);
-    }
-
-    setIsLoading(false);
-    setIsRefreshing(false);
-  }, []);
-
+// Live MM:SS countdown to the given deadline.
+function useCountdown(endsAt: number | null) {
+  const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    loadSessions();
+    if (endsAt == null) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [endsAt]);
+
+  const remaining =
+    endsAt == null ? 0 : Math.max(0, Math.round((endsAt - now) / 1000));
+  const m = Math.floor(remaining / 60);
+  const s = remaining % 60;
+  return {
+    remaining,
+    label: `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`,
+  };
+}
+
+function ActiveCard({
+  session,
+  onOpen,
+  onEnd,
+}: {
+  session: SessionRow;
+  onOpen: () => void;
+  onEnd: () => void;
+}) {
+  const endsAt = sessionEndsAt(session);
+  const { remaining, label } = useCountdown(endsAt);
+  const overdue = remaining <= 0;
+  const warning = remaining > 0 && remaining <= 5 * 60;
+
+  return (
+    <TouchableOpacity
+      style={[
+        styles.activeCard,
+        (overdue || warning) && styles.activeCardWarning,
+      ]}
+      onPress={onOpen}
+      activeOpacity={0.8}
+    >
+      <View style={styles.activeTop}>
+        <View style={styles.livePill}>
+          <View style={styles.liveDot} />
+          <Text style={styles.livePillText}>
+            {overdue ? "TIMER EXPIRED" : "IN PROGRESS"}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={styles.activeAddress}>{session.address || "No address"}</Text>
+
+      <Text
+        style={[
+          styles.activeTimer,
+          (overdue || warning) && styles.activeTimerWarning,
+        ]}
+      >
+        {overdue ? "00:00" : label}
+      </Text>
+      <Text style={styles.activeTimerLabel}>
+        {overdue ? "Emergency contact notified" : "remaining"}
+      </Text>
+
+      <View style={styles.openButton}>
+        <Text style={styles.openButtonText}>Open Inspection ›</Text>
+      </View>
+
+      <TouchableOpacity
+        style={styles.endButton}
+        onPress={onEnd}
+        hitSlop={8}
+      >
+        <Text style={styles.endButtonText}>I'm safe — end inspection</Text>
+      </TouchableOpacity>
+    </TouchableOpacity>
+  );
+}
+
+export default function ActiveInspectionScreen() {
+  const router = useRouter();
+  const [active, setActive] = useState<SessionRow | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    const activeSession = await getActiveSession();
+    setActive(activeSession);
+    setLoading(false);
+    setRefreshing(false);
   }, []);
 
-  const onRefresh = () => {
-    setIsRefreshing(true);
-    loadSessions();
-  };
-
-  const renderSession = ({ item }: { item: Session }) => (
-    <View style={styles.sessionCard}>
-      <View style={styles.sessionHeader}>
-        <Text style={styles.sessionAddress} numberOfLines={1}>
-          {item.address}
-        </Text>
-        <View
-          style={[
-            styles.statusBadge,
-            { backgroundColor: getStatusColour(item.status) + "20" },
-          ]}
-        >
-          <Text
-            style={[styles.statusText, { color: getStatusColour(item.status) }]}
-          >
-            {getStatusLabel(item.status)}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.sessionDetails}>
-        <View style={styles.detailItem}>
-          <Text style={styles.detailLabel}>Check in</Text>
-          <Text style={styles.detailValue}>
-            {formatDate(item.check_in_time)}
-          </Text>
-        </View>
-
-        <View style={styles.detailItem}>
-          <Text style={styles.detailLabel}>Duration</Text>
-          <Text style={styles.detailValue}>
-            {getDuration(item.check_in_time, item.check_out_time)}
-          </Text>
-        </View>
-
-        <View style={styles.detailItem}>
-          <Text style={styles.detailLabel}>Timer set</Text>
-          <Text style={styles.detailValue}>{item.timer_minutes} mins</Text>
-        </View>
-      </View>
-    </View>
+  // Refresh every time the tab is focused.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
   );
 
-  if (isLoading) {
+  const onRefresh = () => {
+    setRefreshing(true);
+    load();
+  };
+
+  const openActive = () => {
+    if (!active) return;
+    router.push({ pathname: "/session", params: { sessionId: active.id } });
+  };
+
+  const endActive = () => {
+    if (!active) return;
+    Alert.alert(
+      "End inspection",
+      `Only do this if you're safe. End the inspection at ${
+        active.address || "this property"
+      }?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "I'm safe — end it",
+          style: "destructive",
+          onPress: async () => {
+            await endSession(active.id);
+            load();
+          },
+        },
+      ]
+    );
+  };
+
+  if (loading) {
     return (
-      <View style={styles.centreContainer}>
-        <Text style={styles.loadingText}>Loading inspections...</Text>
+      <View style={styles.centre}>
+        <ActivityIndicator color="#2b9efc" />
       </View>
     );
   }
@@ -154,35 +159,31 @@ export default function InspectionsScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Inspection History</Text>
-        <Text style={styles.subtitle}>
-          {sessions.length} inspection{sessions.length !== 1 ? "s" : ""}{" "}
-          recorded
-        </Text>
+        <Text style={styles.title}>Active Inspection</Text>
       </View>
 
-      {sessions.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyTitle}>No inspections yet</Text>
-          <Text style={styles.emptySubtitle}>
-            Start an inspection from the Home tab and it will appear here.
-          </Text>
-        </View>
-      ) : (
-        <FlatList
-          data={sessions}
-          renderItem={renderSession}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshing}
-              onRefresh={onRefresh}
-              tintColor="#1F2A44"
-            />
-          }
-        />
-      )}
+      <ScrollView
+        contentContainerStyle={styles.list}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#2b9efc"
+          />
+        }
+      >
+        {active ? (
+          <ActiveCard session={active} onOpen={openActive} onEnd={endActive} />
+        ) : (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>No inspection running</Text>
+            <Text style={styles.emptySubtitle}>
+              Start one from the Home tab. While it's running it'll show here
+              so you can re-open it and check out.
+            </Text>
+          </View>
+        )}
+      </ScrollView>
     </View>
   );
 }
@@ -192,101 +193,124 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#FFFFFF",
   },
-  centreContainer: {
+  centre: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#FFFFFF",
   },
-  loadingText: {
-    fontSize: 15,
-    color: "#8E939B",
-  },
   header: {
     padding: 24,
     paddingTop: 60,
-    paddingBottom: 16,
+    paddingBottom: 12,
     borderBottomWidth: 0.5,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: "#c5e0f6",
   },
   title: {
     fontSize: 28,
     fontWeight: "600",
-    color: "#1F2A44",
-    marginBottom: 4,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: "#8E939B",
+    color: "#3d3d3d",
   },
   list: {
     padding: 16,
-    gap: 12,
+    paddingBottom: 40,
   },
-  sessionCard: {
-    backgroundColor: "#F5F7FA",
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 0.5,
-    borderColor: "#E5E7EB",
+  activeCard: {
+    backgroundColor: "#f7f7f7",
+    borderRadius: 16,
+    padding: 24,
+    borderWidth: 2,
+    borderColor: "#2b9efc",
+    marginBottom: 8,
   },
-  sessionHeader: {
+  activeCardWarning: {
+    backgroundColor: "#c5e0f6",
+    borderColor: "#2b9efc",
+  },
+  activeTop: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
     marginBottom: 12,
-    gap: 8,
   },
-  sessionAddress: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#1F2A44",
-    flex: 1,
-  },
-  statusBadge: {
+  livePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#2b9efc1a",
     borderRadius: 20,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  statusText: {
-    fontSize: 12,
-    fontWeight: "500",
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "#2b9efc",
   },
-  sessionDetails: {
-    flexDirection: "row",
-    gap: 16,
-  },
-  detailItem: {
-    flex: 1,
-  },
-  detailLabel: {
+  livePillText: {
     fontSize: 11,
-    color: "#8E939B",
-    textTransform: "uppercase",
+    fontWeight: "700",
     letterSpacing: 0.5,
-    marginBottom: 2,
+    color: "#3d3d3d",
   },
-  detailValue: {
-    fontSize: 13,
-    color: "#4A4F57",
-    fontWeight: "500",
-  },
-  emptyContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 40,
-  },
-  emptyTitle: {
+  activeAddress: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#1F2A44",
+    color: "#3d3d3d",
+    marginBottom: 16,
+  },
+  activeTimer: {
+    fontSize: 56,
+    fontWeight: "200",
+    color: "#3d3d3d",
+    letterSpacing: 3,
+    fontVariant: ["tabular-nums"],
+  },
+  activeTimerWarning: {
+    color: "#3d3d3d",
+  },
+  activeTimerLabel: {
+    fontSize: 12,
+    color: "#3d3d3d",
+    textTransform: "uppercase",
+    letterSpacing: 1,
+    marginBottom: 20,
+  },
+  openButton: {
+    backgroundColor: "#2b9efc",
+    borderRadius: 12,
+    padding: 16,
+    alignItems: "center",
+  },
+  openButtonText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  endButton: {
+    marginTop: 12,
+    alignItems: "center",
+    paddingVertical: 4,
+  },
+  endButtonText: {
+    color: "#3d3d3d",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  emptyCard: {
+    backgroundColor: "#f7f7f7",
+    borderRadius: 16,
+    padding: 24,
     marginBottom: 8,
   },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: "600",
+    color: "#3d3d3d",
+    marginBottom: 6,
+  },
   emptySubtitle: {
-    fontSize: 14,
-    color: "#8E939B",
-    textAlign: "center",
-    lineHeight: 20,
+    fontSize: 13,
+    color: "#3d3d3d",
+    lineHeight: 19,
   },
 });

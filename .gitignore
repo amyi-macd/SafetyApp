@@ -42,3 +42,9 @@ example
 /ios
 /android
 .env
+
+# local build/run logs
+.expo-*.log
+
+# Supabase CLI cache
+supabase/.temp/

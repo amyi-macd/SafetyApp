@@ -1,226 +1,252 @@
 import { useSessionTimer } from "@/hooks/use-session-timer";
-import { createAlert, createSession, updateSession } from "@/lib/sessions";
+import { sendInspectionAlert } from "@/lib/alerts";
+import {
+  createAlert,
+  createSession,
+  endSession,
+  extendSession,
+  getSession,
+  hasAlert,
+  sessionEndsAt,
+  SessionRow,
+  updateSession,
+} from "@/lib/sessions";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+
+type AlertStage = "none" | "warning" | "expired";
+
+const ACTIVE_SESSION_KEY = "active_session_id";
 
 export default function SessionScreen() {
-  const { address } = useLocalSearchParams<{ address: string }>();
+  const params = useLocalSearchParams<{
+    address?: string;
+    durationMinutes?: string;
+    sessionId?: string;
+  }>();
+
   const router = useRouter();
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
+  const [session, setSession] = useState<SessionRow | null>(null);
+  const [endsAt, setEndsAt] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [alertStage, setAlertStage] = useState<AlertStage>("none");
 
-  const TIMER_MINUTES = 30;
+  const sessionRef = useRef<SessionRow | null>(null);
+  const checkedOutRef = useRef(false);
 
-  const handleTestAlert = async () => {
-    try {
-      // Get agent details from AsyncStorage
-      const agentEmail = (await AsyncStorage.getItem("agent_email")) || "";
+  function setActiveSession(row: SessionRow) {
+    sessionRef.current = row;
+    setSession(row);
+    setEndsAt(sessionEndsAt(row));
+  }
 
-      // Get agent phone and emergency contact from Supabase
-      const { data: agent } = await supabase
-        .from("agents")
-        .select("name, phone, emergency_contact_phone")
-        .eq("email", agentEmail)
-        .single();
+  // Load an existing inspection (resume) or create a new one.
+  useEffect(() => {
+    async function init() {
+      let row: SessionRow | null = null;
 
-      if (!agent?.phone || !agent?.emergency_contact_phone) {
-        Alert.alert(
-          "Missing Details",
-          "Please make sure your profile has both your phone number and emergency contact number saved."
+      if (params.sessionId) {
+        row = await getSession(params.sessionId);
+      } else if (params.address) {
+        row = await createSession(
+          params.address,
+          Number(params.durationMinutes) || 30,
         );
+        if (row) await AsyncStorage.setItem(ACTIVE_SESSION_KEY, row.id);
+      }
+
+      if (!row) {
+        Alert.alert("Error", "Could not load this inspection.", [
+          { text: "OK", onPress: () => router.back() },
+        ]);
+        setLoading(false);
         return;
       }
 
-      console.log(
-        "Sending test to:",
-        agent.phone,
-        agent.emergency_contact_phone
-      );
-
-      const response = await fetch(
-        "https://lwkccijmxdwvlzsbnhkc.supabase.co/functions/v1/send-alert",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3a2NjaWpteGR3dmx6c2JuaGtjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMzOTk2MTcsImV4cCI6MjA5ODk3NTYxN30.ioxvol3oBbmKnSKg_ClmE7UgsYIYyXxtbeq6-z1eGOA`,
-          },
-          body: JSON.stringify({
-            agentPhone: agent.phone,
-            emergencyPhone: agent.emergency_contact_phone,
-            agentName: agent.name,
-            address: address || "Test Address",
-          }),
-        }
-      );
-
-      const result = await response.json();
-      console.log("Alert result:", JSON.stringify(result));
-
-      if (result.agentSMS?.success && result.emergencySMS?.success) {
+      if (row.status === "completed") {
+        await AsyncStorage.removeItem(ACTIVE_SESSION_KEY);
         Alert.alert(
-          "✓ Test Sent",
-          "Test SMS sent to both you and your emergency contact."
+          "Already checked out",
+          "This inspection has already been completed.",
+          [{ text: "OK", onPress: () => router.back() }],
         );
-      } else {
-        Alert.alert(
-          "SMS Failed",
-          `Agent SMS: ${
-            result.agentSMS?.success ? "Sent" : "Failed"
-          }\nEmergency SMS: ${
-            result.emergencySMS?.success ? "Sent" : "Failed"
-          }\n\nError: ${JSON.stringify(
-            result.agentSMS?.error || result.emergencySMS?.error
-          )}`
-        );
+        setLoading(false);
+        return;
       }
-    } catch (err) {
-      console.error("Test alert error:", err);
-      Alert.alert("Error", `Failed to send test: ${err}`);
-    }
-  };
 
-  // Save session to Supabase on screen load
-  useEffect(() => {
-    async function initSession() {
-      setIsSaving(true);
-
-      // Get agent email from local storage
-      const agentEmail = (await AsyncStorage.getItem("agent_email")) || "";
-      console.log("Agent email:", agentEmail);
-
-      const session = await createSession(
-        address || "",
-        agentEmail,
-        TIMER_MINUTES
-      );
-
-      if (session) {
-        setSessionId(session.id);
-        console.log("Session created:", session.id);
-      } else {
-        Alert.alert(
-          "Connection Error",
-          "Could not save session. Please check your connection."
-        );
-      }
-      setIsSaving(false);
+      setActiveSession(row);
+      setLoading(false);
     }
 
-    initSession();
+    init();
   }, []);
 
-  const handleTimerExpire = async () => {
-    // Log the alert to Supabase
-    if (sessionId) {
-      await createAlert(sessionId, "timer_expired");
-    }
+  // --- Timer callbacks -------------------------------------------------------
+
+  // Re-opening the screen after the warning/expiry already fired (e.g. you left
+  // the session and came back) re-runs the timer's threshold check so the UI can
+  // show the right state — but we only want the popup itself the first time each
+  // threshold is crossed, not every time the screen remounts. `hasAlert` (backed
+  // by the same "was the SMS already sent" row) is what lets us tell those apart.
+  async function handleWarning() {
+    setAlertStage("warning");
+
+    const id = sessionRef.current?.id;
+    if (!id || (await hasAlert(id, "warning_sent"))) return;
+
+    await createAlert(id, "warning_sent");
+    sendInspectionAlert("warning", id);
 
     Alert.alert(
-      "⚠️ Time Warning",
-      "Your inspection timer has expired. Are you still inside?",
+      "Time is almost up",
+      "We've texted you a reminder. Are you still safe, or do you need more time?",
       [
+        { text: "Add 10 minutes", onPress: handleExtend },
         {
-          text: "I'm fine, still inside",
-          onPress: async () => {
-            if (sessionId) {
-              await createAlert(sessionId, "agent_safe_reset");
-            }
-            timer.reset();
-          },
+          text: "I'm safe — check out",
+          style: "cancel",
+          onPress: () => checkOut(),
         },
-        {
-          text: "I need help",
-          style: "destructive",
-          onPress: () => handleEmergency(),
-        },
-      ]
+      ],
     );
-  };
+  }
 
-  const handleEmergency = async () => {
-    if (sessionId) {
-      await createAlert(sessionId, "emergency");
-      await updateSession(sessionId, { status: "emergency" });
-    }
-    Alert.alert("🚨 Alert Sent", "Your emergency contact has been notified.");
-  };
+  async function handleExpire() {
+    if (checkedOutRef.current) return;
+    setAlertStage("expired");
 
-  const handleCheckOut = () => {
-    Alert.alert("Check Out", "Are you safely back in your car?", [
-      { text: "Not yet", style: "cancel" },
-      {
-        text: "Yes, check out",
-        onPress: async () => {
-          timer.stop();
-          if (sessionId) {
-            await updateSession(sessionId, {
-              status: "completed",
-              check_out_time: new Date().toISOString(),
-            });
-          }
-          router.back();
+    const id = sessionRef.current?.id;
+    if (!id || (await hasAlert(id, "expired"))) return;
+
+    await createAlert(id, "expired");
+    await updateSession(id, { status: "alerted" });
+    sendInspectionAlert("expired", id);
+
+    Alert.alert(
+      "Emergency contact notified",
+      "Your timer ran out. We've texted your emergency contact to check on you. Tap \"I'm safe\" once you are okay.",
+      [
+        { text: "Add 10 minutes", onPress: handleExtend },
+        {
+          text: "I'm safe — check out",
+          style: "cancel",
+          onPress: () => checkOut(),
         },
-      },
-    ]);
-  };
+      ],
+    );
+  }
 
-  const timer = useSessionTimer(TIMER_MINUTES, handleTimerExpire);
+  const timer = useSessionTimer(endsAt, handleExpire, handleWarning);
+
+  // --- Actions -------------------------------------------------------------
+
+  async function handleExtend() {
+    setAlertStage("none");
+    setEndsAt((prev) => Math.max(prev ?? Date.now(), Date.now()) + 10 * 60_000);
+
+    const row = sessionRef.current;
+    if (row) {
+      const updated = await extendSession(row, 10);
+      if (updated) setActiveSession(updated);
+      await createAlert(row.id, "extended_10");
+    }
+  }
+
+  async function checkOut() {
+    checkedOutRef.current = true;
+    setEndsAt(null);
+
+    const id = sessionRef.current?.id;
+    if (id) await endSession(id);
+    await AsyncStorage.removeItem(ACTIVE_SESSION_KEY);
+    router.back();
+  }
+
+  function handleCheckOutPress() {
+    if (alertStage !== "none") {
+      checkOut();
+      return;
+    }
+    Alert.alert("Check out", "End this inspection? Your timer will stop.", [
+      { text: "Not yet", style: "cancel" },
+      { text: "Check out", onPress: () => checkOut() },
+    ]);
+  }
+
+  // --- UI ----------------------------------------------------------------
+
+  if (loading) {
+    return (
+      <View style={[styles.container, styles.centre]}>
+        <ActivityIndicator color="#2b9efc" />
+        <Text style={styles.loadingText}>Loading inspection...</Text>
+      </View>
+    );
+  }
+
+  const isAlerting = alertStage !== "none";
+  const showWarningStyle = timer.warningActive || isAlerting;
+
+  let timerSub: string;
+  if (alertStage === "expired") {
+    timerSub =
+      "🚨 Emergency contact notified — tap “I'm safe” when you are okay";
+  } else if (timer.warningActive) {
+    timerSub = "⚠️ Time is almost up — add time or check out";
+  } else {
+    timerSub = "We'll text you 5 minutes before your timer ends";
+  }
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerLabel}>Active Inspection</Text>
-        <Text style={styles.address}>{address || "123 Example Street"}</Text>
-        {isSaving && <Text style={styles.savingText}>Saving session...</Text>}
-        {sessionId && <Text style={styles.savedText}>✓ Session saved</Text>}
+        <Text style={styles.address}>
+          {session?.address || "123 Example Street"}
+        </Text>
       </View>
 
       <View
-        style={[
-          styles.timerCard,
-          timer.secondsRemaining < 300 && styles.timerCardWarning,
-        ]}
+        style={[styles.timerCard, showWarningStyle && styles.timerCardWarning]}
       >
         <Text style={styles.timerLabel}>Time Remaining</Text>
         <Text
           style={[
             styles.timerDisplay,
-            timer.secondsRemaining < 300 && styles.timerDisplayWarning,
+            showWarningStyle && styles.timerDisplayWarning,
           ]}
         >
           {timer.display}
         </Text>
-        <Text style={styles.timerSub}>
-          {timer.secondsRemaining < 300
-            ? "⚠️ Less than 5 minutes remaining"
-            : "Alert fires when timer reaches 00:00"}
-        </Text>
+        <Text style={styles.timerSub}>{timerSub}</Text>
       </View>
 
-      {!timer.isRunning ? (
-        <TouchableOpacity style={styles.startButton} onPress={timer.start}>
-          <Text style={styles.startButtonText}>▶ Start Timer</Text>
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity style={styles.resetButton} onPress={timer.reset}>
-          <Text style={styles.resetButtonText}>↺ I'm Fine — Reset Timer</Text>
-        </TouchableOpacity>
-      )}
-
-      <TouchableOpacity style={styles.checkoutButton} onPress={handleCheckOut}>
-        <Text style={styles.checkoutButtonText}>✓ Check Out Safely</Text>
+      <TouchableOpacity style={styles.extendButton} onPress={handleExtend}>
+        <Text style={styles.extendButtonText}>＋ Add 10 Minutes</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.panicButton} onPress={handleEmergency}>
-        <Text style={styles.panicButtonText}>🚨 Emergency</Text>
+      <TouchableOpacity
+        style={styles.checkoutButton}
+        onPress={handleCheckOutPress}
+      >
+        <Text style={styles.checkoutButtonText}>
+          {isAlerting ? "✓ I'm Safe — Check Out" : "✓ Check Out Safely"}
+        </Text>
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.testButton} onPress={handleTestAlert}>
-        <Text style={styles.testButtonText}>📱 Test SMS Alert</Text>
-      </TouchableOpacity>
+      <Text style={styles.footnote}>
+        You can leave this screen — the timer keeps running and you can re-open
+        it from the Active tab.
+      </Text>
     </View>
   );
 }
@@ -232,12 +258,21 @@ const styles = StyleSheet.create({
     padding: 24,
     paddingTop: 40,
   },
+  centre: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: "#3d3d3d",
+  },
   header: {
     marginBottom: 32,
   },
   headerLabel: {
     fontSize: 12,
-    color: "#8E939B",
+    color: "#3d3d3d",
     textTransform: "uppercase",
     letterSpacing: 1,
     marginBottom: 6,
@@ -245,21 +280,11 @@ const styles = StyleSheet.create({
   address: {
     fontSize: 22,
     fontWeight: "600",
-    color: "#1F2A44",
+    color: "#3d3d3d",
     lineHeight: 28,
   },
-  savingText: {
-    fontSize: 12,
-    color: "#8E939B",
-    marginTop: 6,
-  },
-  savedText: {
-    fontSize: 12,
-    color: "#34C759",
-    marginTop: 6,
-  },
   timerCard: {
-    backgroundColor: "#F5F7FA",
+    backgroundColor: "#f7f7f7",
     borderRadius: 16,
     padding: 32,
     alignItems: "center",
@@ -268,12 +293,12 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   timerCardWarning: {
-    backgroundColor: "#FFF5F5",
-    borderColor: "#FF4444",
+    backgroundColor: "#c5e0f6",
+    borderColor: "#2b9efc",
   },
   timerLabel: {
     fontSize: 12,
-    color: "#8E939B",
+    color: "#3d3d3d",
     textTransform: "uppercase",
     letterSpacing: 1,
     marginBottom: 12,
@@ -281,76 +306,47 @@ const styles = StyleSheet.create({
   timerDisplay: {
     fontSize: 72,
     fontWeight: "200",
-    color: "#1F2A44",
+    color: "#3d3d3d",
     letterSpacing: 4,
     fontVariant: ["tabular-nums"],
   },
   timerDisplayWarning: {
-    color: "#FF4444",
+    color: "#3d3d3d",
   },
   timerSub: {
     fontSize: 12,
-    color: "#8E939B",
+    color: "#3d3d3d",
     marginTop: 8,
     textAlign: "center",
   },
-  startButton: {
-    backgroundColor: "#1F2A44",
+  extendButton: {
+    backgroundColor: "#c5e0f6",
     borderRadius: 12,
     padding: 18,
     alignItems: "center",
     marginBottom: 12,
   },
-  startButtonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  resetButton: {
-    backgroundColor: "#C7DDEA",
-    borderRadius: 12,
-    padding: 18,
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  resetButtonText: {
-    color: "#1F2A44",
+  extendButtonText: {
+    color: "#3d3d3d",
     fontSize: 16,
     fontWeight: "600",
   },
   checkoutButton: {
-    backgroundColor: "#1F2A44",
+    backgroundColor: "#2b9efc",
     borderRadius: 12,
     padding: 18,
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 16,
   },
   checkoutButtonText: {
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "600",
   },
-  panicButton: {
-    backgroundColor: "#FF4444",
-    borderRadius: 12,
-    padding: 18,
-    alignItems: "center",
-  },
-  panicButtonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  testButton: {
-    backgroundColor: "#4A4F57",
-    borderRadius: 12,
-    padding: 18,
-    alignItems: "center",
-    marginTop: 12,
-  },
-  testButtonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "600",
+  footnote: {
+    fontSize: 12,
+    color: "#3d3d3d",
+    textAlign: "center",
+    lineHeight: 17,
   },
 });
