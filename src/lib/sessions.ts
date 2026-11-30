@@ -1,3 +1,4 @@
+import { sendInspectionAlert } from './alerts';
 import { ensureSignedIn, supabase } from './supabase';
 
 export type SessionRow = {
@@ -137,12 +138,17 @@ export async function updateSession(
   return data as SessionRow;
 }
 
-// End an inspection safely (normal check-out, or "I'm safe" after an alert).
+// End an inspection safely (normal check-out, or "I'm safe" after an alert),
+// then text the emergency contact that the agent has stopped their timer and
+// left the property. The text is sent in the background so check-out is never
+// held up by the network.
 export async function endSession(sessionId: string) {
-  return updateSession(sessionId, {
+  const row = await updateSession(sessionId, {
     status: 'completed',
     check_out_time: new Date().toISOString(),
   });
+  if (row) sendInspectionAlert('checked_out', sessionId);
+  return row;
 }
 
 export async function extendSession(

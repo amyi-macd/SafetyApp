@@ -52,6 +52,20 @@ export const messages = {
   expiredEmergency: (agentName: string, address: string, minutesInside: number) =>
     `${APP_NAME}: ${agentName} has been at ${address} for ${minutesInside} minutes and their inspection timer has run out. Please check up on them now.`,
 
+  // Sent when the agent stops their timer. If the emergency contact was already
+  // told to check on them, say clearly that they don't need to any more.
+  checkedOutEmergency: (
+    agentName: string,
+    address: string,
+    checkOutTime: string,
+    wasAlerted: boolean
+  ) =>
+    `${APP_NAME}: ${agentName} has finished their inspection at ${address}, stopped their safety timer and left the property${checkOutTime ? ` at ${checkOutTime}` : ""}. ${
+      wasAlerted
+        ? "They're safe, so you don't need to check on them any more."
+        : "No need to do anything."
+    }`,
+
   expiredAgent: (address: string) =>
     `${APP_NAME}: Your emergency contact has been contacted because your timer ran out at ${address}. Please respond if you are safe — open the app and tap "I'm safe".`,
 };

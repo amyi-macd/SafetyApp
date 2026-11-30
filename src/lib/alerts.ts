@@ -1,6 +1,6 @@
 import { ensureSignedIn, supabase } from "./supabase";
 
-export type AlertType = "started" | "warning" | "expired";
+export type AlertType = "started" | "warning" | "expired" | "checked_out";
 
 function deviceTimeZone(): string | undefined {
   try {
@@ -18,6 +18,8 @@ function deviceTimeZone(): string | undefined {
  * - "warning"  -> texts the agent "time is almost up" 5 minutes before the timer ends.
  * - "expired"  -> texts the emergency contact to check on the agent, and texts the
  *                 agent to say their emergency contact has been notified.
+ * - "checked_out" -> texts the emergency contact that the agent has stopped their
+ *                 timer and left the property.
  *
  * The request carries this device's sign-in token; the edge function checks the
  * session belongs to the signed-in agent and looks up their emergency contact.

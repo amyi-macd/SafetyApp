@@ -59,6 +59,8 @@ const WARNING_MS = 5 * 60 * 1000;
 const CLOCK_SLACK_MS = 90 * 1000;
 // The "inspection started" texts can only be sent this soon after check-in.
 const STARTED_WINDOW_MS = 10 * 60 * 1000;
+// The "checked out" text can only be sent this soon after check-out.
+const CHECKED_OUT_WINDOW_MS = 10 * 60 * 1000;
 
 // Session timestamps are stored without a time zone but are UTC.
 function parseServerTime(ts: string): number {
@@ -94,7 +96,7 @@ Deno.serve(async (req: Request) => {
     const { data: session, error: sessionError } = await supabase
       .from("sessions")
       .select(
-        "id, address, check_in_time, timer_minutes, status, agents(user_id, name, phone, emergency_contact_name, emergency_contact_phone)"
+        "id, address, check_in_time, check_out_time, timer_minutes, status, agents(user_id, name, phone, emergency_contact_name, emergency_contact_phone)"
       )
       .eq("id", sessionId)
       .maybeSingle();
@@ -107,6 +109,47 @@ Deno.serve(async (req: Request) => {
       return json({ error: "session not found" }, 404);
     }
 
+    const address = session.address || "the property";
+    const agentName = agent.name || "Your contact";
+
+    // "Checked out" text to the emergency contact: once per session, right
+    // after the agent stops their timer.
+    if (type === "checked_out") {
+      if (session.status !== "completed" || !session.check_out_time) {
+        return json({ error: "session has not been checked out" }, 409);
+      }
+      const checkOut = parseServerTime(session.check_out_time);
+      if (Date.now() - checkOut > CHECKED_OUT_WINDOW_MS) {
+        return json({ error: "too late to send check-out message" }, 409);
+      }
+
+      const { data: sentAlerts } = await supabase
+        .from("alerts")
+        .select("alert_type")
+        .eq("session_id", session.id)
+        .in("alert_type", ["checked_out_sent", "expired"]);
+      const sent = new Set((sentAlerts ?? []).map((a: { alert_type: string }) => a.alert_type));
+      if (sent.has("checked_out_sent")) {
+        return json({ error: "check-out message already sent" }, 409);
+      }
+      await supabase.from("alerts").insert({
+        session_id: session.id,
+        alert_type: "checked_out_sent",
+        sent_at: new Date().toISOString(),
+      });
+
+      const emergencySMS = await sendSMS(
+        agent.emergency_contact_phone,
+        messages.checkedOutEmergency(
+          agentName,
+          address,
+          formatFinishTime(checkOut, timeZone),
+          sent.has("expired")
+        )
+      );
+      return json({ emergencySMS });
+    }
+
     if (!ACTIVE_STATUSES.includes(session.status)) {
       return json({ error: "session is not active" }, 409);
     }
@@ -114,8 +157,6 @@ Deno.serve(async (req: Request) => {
     const checkIn = parseServerTime(session.check_in_time);
     const timerMinutes = session.timer_minutes || 30;
     const expiresAt = checkIn + timerMinutes * 60_000;
-    const address = session.address || "the property";
-    const agentName = agent.name || "Your contact";
 
     // "Inspection started" texts: once per session, right after check-in.
     if (type === "started") {
