@@ -4,6 +4,7 @@ import {
   kitStyles,
   PrimaryButton,
   ScreenHeader,
+  useTabBarClearance,
 } from "@/components/ui/kit";
 import { colours } from "@/constants/colours";
 import {
@@ -109,6 +110,7 @@ export default function ActiveInspectionScreen() {
   const [active, setActive] = useState<SessionRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const tabBarClearance = useTabBarClearance();
 
   const load = useCallback(async () => {
     const activeSession = await getActiveSession();
@@ -168,7 +170,10 @@ export default function ActiveInspectionScreen() {
       <ScreenHeader title="Active Inspection" />
 
       <ScrollView
-        contentContainerStyle={kitStyles.content}
+        contentContainerStyle={[
+          kitStyles.content,
+          { paddingBottom: tabBarClearance },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

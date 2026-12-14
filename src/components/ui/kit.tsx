@@ -39,6 +39,13 @@ export function Icon({
   );
 }
 
+// Extra space at the bottom of a tab screen's scroll view so the last item
+// (e.g. Save Profile) can scroll clear of the floating tab bar.
+export function useTabBarClearance() {
+  const insets = useSafeAreaInsets();
+  return insets.bottom + 100;
+}
+
 // Blue bar at the top of a tab screen, with the title centred in white.
 export function ScreenHeader({ title }: { title: string }) {
   const insets = useSafeAreaInsets();

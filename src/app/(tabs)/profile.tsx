@@ -6,6 +6,7 @@ import {
   Notice,
   PrimaryButton,
   ScreenHeader,
+  useTabBarClearance,
 } from "@/components/ui/kit";
 import { AgentProfile, getProfile, saveProfile } from "@/lib/profile";
 import { useEffect, useState } from "react";
@@ -24,6 +25,7 @@ export default function ProfileScreen() {
   const [emergencyPhone, setEmergencyPhone] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const tabBarClearance = useTabBarClearance();
 
   // Load existing profile on screen open
   useEffect(() => {
@@ -93,7 +95,10 @@ export default function ProfileScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <ScrollView
-          contentContainerStyle={kitStyles.content}
+          contentContainerStyle={[
+            kitStyles.content,
+            { paddingBottom: tabBarClearance },
+          ]}
           keyboardShouldPersistTaps="handled"
         >
           <Card>
