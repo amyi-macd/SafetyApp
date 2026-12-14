@@ -34,7 +34,7 @@ export function AnimatedSplashOverlay() {
   });
 
   const image = (
-    <Image style={styles.splashLogo} source={require('@/assets/images/splash-logo.png')} />
+    <Image style={styles.splashLogo} source={require('@/assets/images/logo-white.png')} />
   );
 
   return animate ? (
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#1A7FF0',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,

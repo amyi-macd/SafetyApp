@@ -1,4 +1,12 @@
 import {
+  Card,
+  Icon,
+  kitStyles,
+  PrimaryButton,
+  ScreenHeader,
+} from "@/components/ui/kit";
+import { colours } from "@/constants/colours";
+import {
   endSession,
   getActiveSession,
   SessionRow,
@@ -50,50 +58,49 @@ function ActiveCard({
   const overdue = remaining <= 0;
   const warning = remaining > 0 && remaining <= 5 * 60;
 
+  const tone = overdue
+    ? colours.danger
+    : warning
+      ? colours.warning
+      : colours.primary;
+
   return (
-    <TouchableOpacity
-      style={[
-        styles.activeCard,
-        (overdue || warning) && styles.activeCardWarning,
-      ]}
-      onPress={onOpen}
-      activeOpacity={0.8}
-    >
-      <View style={styles.activeTop}>
-        <View style={styles.livePill}>
-          <View style={styles.liveDot} />
-          <Text style={styles.livePillText}>
-            {overdue ? "TIMER EXPIRED" : "IN PROGRESS"}
-          </Text>
-        </View>
+    <Card>
+      <View style={[styles.pill, { backgroundColor: tone + "1A" }]}>
+        <View style={[styles.pillDot, { backgroundColor: tone }]} />
+        <Text style={[styles.pillText, { color: tone }]}>
+          {overdue
+            ? "TIMER EXPIRED"
+            : warning
+              ? "LESS THAN 5 MINUTES"
+              : "IN PROGRESS"}
+        </Text>
       </View>
 
-      <Text style={styles.activeAddress}>{session.address || "No address"}</Text>
-
-      <Text
-        style={[
-          styles.activeTimer,
-          (overdue || warning) && styles.activeTimerWarning,
-        ]}
-      >
-        {overdue ? "00:00" : label}
-      </Text>
-      <Text style={styles.activeTimerLabel}>
-        {overdue ? "Emergency contact notified" : "remaining"}
-      </Text>
-
-      <View style={styles.openButton}>
-        <Text style={styles.openButtonText}>Open Inspection ›</Text>
+      <View style={styles.addressRow}>
+        <Icon name="mappin.circle.fill" size={30} />
+        <Text style={styles.address}>{session.address || "No address"}</Text>
       </View>
 
-      <TouchableOpacity
-        style={styles.endButton}
-        onPress={onEnd}
-        hitSlop={8}
-      >
+      <View style={styles.timerBlock}>
+        <Text style={[styles.timer, { color: overdue ? colours.danger : colours.navy }]}>
+          {overdue ? "00:00" : label}
+        </Text>
+        <Text style={styles.timerLabel}>
+          {overdue ? "EMERGENCY CONTACT NOTIFIED" : "TIME REMAINING"}
+        </Text>
+      </View>
+
+      <PrimaryButton
+        label="Open Inspection"
+        trailingIcon="chevron.right"
+        onPress={onOpen}
+      />
+
+      <TouchableOpacity style={styles.endButton} onPress={onEnd} hitSlop={8}>
         <Text style={styles.endButtonText}>I'm safe — end inspection</Text>
       </TouchableOpacity>
-    </TouchableOpacity>
+    </Card>
   );
 }
 
@@ -150,38 +157,37 @@ export default function ActiveInspectionScreen() {
 
   if (loading) {
     return (
-      <View style={styles.centre}>
-        <ActivityIndicator color="#2b9efc" />
+      <View style={[kitStyles.screen, styles.centre]}>
+        <ActivityIndicator color={colours.primary} />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Active Inspection</Text>
-      </View>
+    <View style={kitStyles.screen}>
+      <ScreenHeader title="Active Inspection" />
 
       <ScrollView
-        contentContainerStyle={styles.list}
+        contentContainerStyle={kitStyles.content}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="#2b9efc"
+            tintColor={colours.primary}
           />
         }
       >
         {active ? (
           <ActiveCard session={active} onOpen={openActive} onEnd={endActive} />
         ) : (
-          <View style={styles.emptyCard}>
+          <Card style={styles.emptyCard}>
+            <Icon name="timer" size={44} />
             <Text style={styles.emptyTitle}>No inspection running</Text>
             <Text style={styles.emptySubtitle}>
               Start one from the Home tab. While it's running it'll show here
               so you can re-open it and check out.
             </Text>
-          </View>
+          </Card>
         )}
       </ScrollView>
     </View>
@@ -189,128 +195,77 @@ export default function ActiveInspectionScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#FFFFFF",
-  },
   centre: {
-    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
   },
-  header: {
-    padding: 24,
-    paddingTop: 60,
-    paddingBottom: 12,
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#c5e0f6",
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: "600",
-    color: "#3d3d3d",
-  },
-  list: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  activeCard: {
-    backgroundColor: "#f7f7f7",
-    borderRadius: 16,
-    padding: 24,
-    borderWidth: 2,
-    borderColor: "#2b9efc",
-    marginBottom: 8,
-  },
-  activeCardWarning: {
-    backgroundColor: "#c5e0f6",
-    borderColor: "#2b9efc",
-  },
-  activeTop: {
-    flexDirection: "row",
-    marginBottom: 12,
-  },
-  livePill: {
+  pill: {
     flexDirection: "row",
     alignItems: "center",
+    alignSelf: "flex-start",
     gap: 6,
-    backgroundColor: "#2b9efc1a",
     borderRadius: 20,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  pillDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  pillText: {
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
+  addressRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  address: {
+    flex: 1,
+    fontSize: 18,
+    fontWeight: "700",
+    color: colours.navy,
+  },
+  timerBlock: {
+    alignItems: "center",
     paddingVertical: 4,
   },
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#2b9efc",
-  },
-  livePillText: {
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.5,
-    color: "#3d3d3d",
-  },
-  activeAddress: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#3d3d3d",
-    marginBottom: 16,
-  },
-  activeTimer: {
-    fontSize: 56,
-    fontWeight: "200",
-    color: "#3d3d3d",
-    letterSpacing: 3,
+  timer: {
+    fontSize: 60,
+    fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
-  activeTimerWarning: {
-    color: "#3d3d3d",
-  },
-  activeTimerLabel: {
-    fontSize: 12,
-    color: "#3d3d3d",
-    textTransform: "uppercase",
-    letterSpacing: 1,
-    marginBottom: 20,
-  },
-  openButton: {
-    backgroundColor: "#2b9efc",
-    borderRadius: 12,
-    padding: 16,
-    alignItems: "center",
-  },
-  openButtonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "600",
+  timerLabel: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: colours.navy,
+    letterSpacing: 2,
   },
   endButton: {
-    marginTop: 12,
     alignItems: "center",
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   endButtonText: {
-    color: "#3d3d3d",
-    fontSize: 13,
+    color: colours.muted,
+    fontSize: 15,
     fontWeight: "600",
   },
   emptyCard: {
-    backgroundColor: "#f7f7f7",
-    borderRadius: 16,
-    padding: 24,
-    marginBottom: 8,
+    alignItems: "center",
+    paddingVertical: 28,
   },
   emptyTitle: {
-    fontSize: 17,
-    fontWeight: "600",
-    color: "#3d3d3d",
-    marginBottom: 6,
+    fontSize: 19,
+    fontWeight: "700",
+    color: colours.navy,
   },
   emptySubtitle: {
-    fontSize: 13,
-    color: "#3d3d3d",
-    lineHeight: 19,
+    fontSize: 15,
+    color: colours.muted,
+    lineHeight: 21,
+    textAlign: "center",
   },
 });

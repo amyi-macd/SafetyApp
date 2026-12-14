@@ -2,7 +2,7 @@
   "expo": {
     "name": "Inspection Safety",
     "slug": "safetyapp",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "safetyapp",
@@ -15,7 +15,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#1A7FF0",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -39,10 +39,19 @@
         }
       ],
       "expo-image",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/logo-white.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#1A7FF0"
+        }
+      ],
       "expo-web-browser",
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-widgets"
     ],
     "experiments": {
       "typedRoutes": true,

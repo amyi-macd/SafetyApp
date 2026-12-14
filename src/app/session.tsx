@@ -1,5 +1,15 @@
+import {
+  Icon,
+  kitStyles,
+  Notice,
+  OutlineButton,
+  PrimaryButton,
+  ProgressRing,
+} from "@/components/ui/kit";
+import { colours } from "@/constants/colours";
 import { useSessionTimer } from "@/hooks/use-session-timer";
 import { sendInspectionAlert } from "@/lib/alerts";
+import { showInspectionTimer } from "@/lib/liveActivity";
 import {
   createAlert,
   createSession,
@@ -12,14 +22,16 @@ import {
   updateSession,
 } from "@/lib/sessions";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 
@@ -35,6 +47,7 @@ export default function SessionScreen() {
   }>();
 
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const [session, setSession] = useState<SessionRow | null>(null);
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -151,6 +164,16 @@ export default function SessionScreen() {
 
   const timer = useSessionTimer(endsAt, handleExpire, handleWarning);
 
+  // Mirror the countdown on the Lock Screen / Dynamic Island, and keep it in
+  // step when time is added or the warning/expiry stage is reached.
+  useEffect(() => {
+    if (!session || checkedOutRef.current) return;
+    showInspectionTimer(
+      session,
+      alertStage === "none" ? "active" : alertStage,
+    );
+  }, [session, alertStage]);
+
   // --- Actions -------------------------------------------------------------
 
   async function handleExtend() {
@@ -190,167 +213,160 @@ export default function SessionScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.container, styles.centre]}>
-        <ActivityIndicator color="#2b9efc" />
+      <View style={[kitStyles.screen, styles.centre]}>
+        <ActivityIndicator color={colours.primary} />
         <Text style={styles.loadingText}>Loading inspection...</Text>
       </View>
     );
   }
 
+  const isExpired = alertStage === "expired";
   const isAlerting = alertStage !== "none";
-  const showWarningStyle = timer.warningActive || isAlerting;
+  const isWarning = !isExpired && (timer.warningActive || alertStage === "warning");
 
-  let timerSub: string;
-  if (alertStage === "expired") {
-    timerSub =
-      "🚨 Emergency contact notified — tap “I'm safe” when you are okay";
-  } else if (timer.warningActive) {
-    timerSub = "⚠️ Time is almost up — add time or check out";
-  } else {
-    timerSub = "We'll text you 5 minutes before your timer ends";
-  }
+  const ringColor = isExpired
+    ? colours.danger
+    : isWarning
+      ? colours.warning
+      : colours.primary;
+  const totalSeconds = (session?.timer_minutes || 30) * 60;
+  const ringSize = Math.min(270, width - 110);
+
+  // "10 Fake St, Melbourne VIC 3000" -> street on the first line, suburb below.
+  const [street, ...restOfAddress] = (session?.address || "No address").split(
+    ",",
+  );
+  const suburb = restOfAddress.join(",").trim();
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerLabel}>Active Inspection</Text>
-        <Text style={styles.address}>
-          {session?.address || "123 Example Street"}
-        </Text>
-      </View>
-
-      <View
-        style={[styles.timerCard, showWarningStyle && styles.timerCardWarning]}
-      >
-        <Text style={styles.timerLabel}>Time Remaining</Text>
-        <Text
-          style={[
-            styles.timerDisplay,
-            showWarningStyle && styles.timerDisplayWarning,
-          ]}
+    <ScrollView
+      style={kitStyles.screen}
+      contentContainerStyle={styles.content}
+    >
+      <View style={styles.ringWrap}>
+        <ProgressRing
+          size={ringSize}
+          thickness={14}
+          progress={timer.secondsRemaining / totalSeconds}
+          color={ringColor}
         >
-          {timer.display}
-        </Text>
-        <Text style={styles.timerSub}>{timerSub}</Text>
+          <Image
+            source={require("@/assets/images/logo-blue.png")}
+            style={styles.ringLogo}
+          />
+          <Text
+            style={[styles.timerDisplay, isExpired && { color: colours.danger }]}
+          >
+            {timer.display}
+          </Text>
+          <Text style={styles.timerLabel}>TIME REMAINING</Text>
+        </ProgressRing>
       </View>
 
-      <TouchableOpacity style={styles.extendButton} onPress={handleExtend}>
-        <Text style={styles.extendButtonText}>＋ Add 10 Minutes</Text>
-      </TouchableOpacity>
+      <View style={styles.addressCard}>
+        <Icon name="mappin.circle.fill" size={34} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.street}>{street.trim()}</Text>
+          {suburb ? <Text style={styles.suburb}>{suburb}</Text> : null}
+        </View>
+      </View>
 
-      <TouchableOpacity
-        style={styles.checkoutButton}
+      {isExpired ? (
+        <Notice
+          tone="danger"
+          icon="exclamationmark.triangle.fill"
+          title="Emergency contact notified"
+          text={'Your timer ran out. Tap "I\'m Safe — Check Out" once you\'re okay.'}
+        />
+      ) : isWarning ? (
+        <Notice
+          tone="warning"
+          icon="exclamationmark.triangle.fill"
+          title="Less than 5 minutes remaining"
+          text="Please complete your check out soon."
+        />
+      ) : (
+        <Notice
+          icon="info.circle"
+          text="We'll text you 5 minutes before your timer ends."
+        />
+      )}
+
+      <OutlineButton label="Add 10 Minutes" icon="plus" onPress={handleExtend} />
+
+      <PrimaryButton
+        label={isAlerting ? "I'm Safe — Check Out" : "Check Out Safely"}
+        icon="checkmark"
         onPress={handleCheckOutPress}
-      >
-        <Text style={styles.checkoutButtonText}>
-          {isAlerting ? "✓ I'm Safe — Check Out" : "✓ Check Out Safely"}
-        </Text>
-      </TouchableOpacity>
+      />
 
       <Text style={styles.footnote}>
         You can leave this screen — the timer keeps running and you can re-open
         it from the Active tab.
       </Text>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#FFFFFF",
-    padding: 24,
-    paddingTop: 40,
-  },
   centre: {
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
   },
   loadingText: {
-    fontSize: 14,
-    color: "#3d3d3d",
+    fontSize: 15,
+    color: colours.muted,
   },
-  header: {
-    marginBottom: 32,
+  content: {
+    padding: 20,
+    gap: 16,
+    paddingBottom: 40,
   },
-  headerLabel: {
-    fontSize: 12,
-    color: "#3d3d3d",
-    textTransform: "uppercase",
-    letterSpacing: 1,
-    marginBottom: 6,
-  },
-  address: {
-    fontSize: 22,
-    fontWeight: "600",
-    color: "#3d3d3d",
-    lineHeight: 28,
-  },
-  timerCard: {
-    backgroundColor: "#f7f7f7",
-    borderRadius: 16,
-    padding: 32,
+  ringWrap: {
     alignItems: "center",
-    marginBottom: 24,
-    borderWidth: 2,
-    borderColor: "transparent",
+    paddingVertical: 8,
   },
-  timerCardWarning: {
-    backgroundColor: "#c5e0f6",
-    borderColor: "#2b9efc",
-  },
-  timerLabel: {
-    fontSize: 12,
-    color: "#3d3d3d",
-    textTransform: "uppercase",
-    letterSpacing: 1,
-    marginBottom: 12,
+  ringLogo: {
+    width: 56,
+    height: 56,
+    marginBottom: 4,
   },
   timerDisplay: {
-    fontSize: 72,
-    fontWeight: "200",
-    color: "#3d3d3d",
-    letterSpacing: 4,
+    fontSize: 64,
+    fontWeight: "800",
+    color: colours.navy,
     fontVariant: ["tabular-nums"],
   },
-  timerDisplayWarning: {
-    color: "#3d3d3d",
+  timerLabel: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colours.navy,
+    letterSpacing: 2.5,
+    marginTop: 2,
   },
-  timerSub: {
-    fontSize: 12,
-    color: "#3d3d3d",
-    marginTop: 8,
-    textAlign: "center",
-  },
-  extendButton: {
-    backgroundColor: "#c5e0f6",
-    borderRadius: 12,
-    padding: 18,
+  addressCard: {
+    flexDirection: "row",
     alignItems: "center",
-    marginBottom: 12,
+    gap: 14,
+    backgroundColor: colours.primarySoft,
+    borderRadius: 16,
+    padding: 16,
   },
-  extendButtonText: {
-    color: "#3d3d3d",
-    fontSize: 16,
-    fontWeight: "600",
+  street: {
+    fontSize: 19,
+    fontWeight: "700",
+    color: colours.navy,
   },
-  checkoutButton: {
-    backgroundColor: "#2b9efc",
-    borderRadius: 12,
-    padding: 18,
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  checkoutButtonText: {
-    color: "#FFFFFF",
-    fontSize: 16,
-    fontWeight: "600",
+  suburb: {
+    fontSize: 15,
+    color: colours.text,
+    marginTop: 2,
   },
   footnote: {
-    fontSize: 12,
-    color: "#3d3d3d",
+    fontSize: 13,
+    color: colours.muted,
     textAlign: "center",
-    lineHeight: 17,
+    lineHeight: 18,
   },
 });
